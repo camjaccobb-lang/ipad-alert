@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>iPad Camera-Facing Overlay</title>
+    <style>
+        /* Modern Dark Industrial Base Visual Theme */
+        body {
+            background-color: #111116;
+            color: #ffffff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+
+        /* Alert Container Box */
+        #alert-box {
+            text-align: center;
+            opacity: 0;
+            transform: scale(0.8);
+            transition: all 0.5s ease-in-out;
+            border: 2px solid #00ffcc;
+            background: rgba(20, 20, 25, 0.9);
+            padding: 40px;
+            border-radius: 15px;
+            box-shadow: 0 0 30px rgba(0, 255, 204, 0.3);
+            width: 80%;
+        }
+
+        #alert-box.active {
+            opacity: 1;
+            transform: scale(1);
+        }
+
+        h1 {
+            font-size: 4rem;
+            margin: 0 0 10px 0;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            color: #00ffcc;
+        }
+
+        p {
+            font-size: 2.5rem;
+            margin: 0;
+            color: #aaaaaa;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="alert-box" class="active">
+        <h1 id="alert-title">SYSTEM STARTING</h1>
+        <p id="alert-desc">Connecting to Streamer.bot...</p>
+    </div>
+
+    <script>
+        // ==========================================
+        // CONFIGURATION: CHANGE TO YOUR PC'S IP
+        // ==========================================
+        const WS_URL = "ws://192.168.4.37:8080/"; 
+        const socket = new WebSocket(WS_URL);
+
+        const alertBox = document.getElementById('alert-box');
+        const alertTitle = document.getElementById('alert-title');
+        const alertDesc = document.getElementById('alert-desc');
+
+        socket.onopen = () => {
+            console.log("Connected to Streamer.bot successfully!");
+            alertTitle.innerText = "SYSTEM READY";
+            alertDesc.innerText = "Waiting for live triggers...";
+            
+            // Hide initial message after 3 seconds
+            setTimeout(() => { alertBox.classList.remove('active'); }, 3000);
+
+            // Official Streamer.bot Category & Event registration mapping
+            socket.send(JSON.stringify({
+                "request": "Subscribe",
+                "id": "ipad_global_listener",
+                "events": {
+                    "General": [
+                        "Custom"
+                    ]
+                }
+            }));
+        };
+
+        socket.onmessage = (event) => {
+            const msg = JSON.parse(event.data);
+            
+            console.log("Inbound Packet Details:", msg);
+
+            // Dig into msg.data.data to get past Streamer.bot's double-nesting
+            if (msg.data && msg.data.event && msg.data.event.type === "Custom" && msg.data.data) {
+                const rawData = msg.data.data;
+                
+                // Safety check: ensure this is our specific TikTok signal
+                if (rawData.signalType === "TikTokSignal") {
+                    const typeId = parseInt(rawData.triggerTypeId);
+
+                    switch(typeId) {
+                        case 9: // Follow
+                            triggerAlert("NEW FOLLOWER!", `@${rawData.nickname} just followed!`);
+                            break;
+                        case 3: // Gift
+                            triggerAlert("GIFT RECEIVED!", `@${rawData.nickname} sent a ${rawData.giftName}!`);
+                            break;
+                        case 7: // Likes
+                            triggerAlert("LIKES RECEIVED!", `@${rawData.nickname} smashed the likes!`);
+                            break;
+                        case 1: // Share
+                            triggerAlert("STREAM SHARED!", `@${rawData.nickname} shared the live!`);
+                            break;
+                        case 10: // Subscription
+                            triggerAlert("NEW SUBSCRIBER!", `@${rawData.nickname} subscribed!`);
+                            break;
+                    }
+                }
+            }
+        };
+
+        function triggerAlert(title, description) {
+            alertTitle.innerText = title;
+            alertDesc.innerText = description;
+            alertBox.classList.add('active');
+
+            setTimeout(() => {
+                alertBox.classList.remove('active');
+            }, 5000);
+        }
+
+        socket.onerror = (error) => {
+            console.error("WebSocket Error: ", error);
+            alertTitle.innerText = "CONNECTION ERROR";
+            alertDesc.innerText = "Check your PC IP address configuration.";
+        };
+    </script>
+</body>
+</html>
